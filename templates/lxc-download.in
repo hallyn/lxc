@@ -484,6 +484,29 @@ if [ -f "${LXC_ROOTFS}/etc/init/tty.conf" ]; then
   sed -i 's|mingetty|mingetty --nohangup|' "${LXC_ROOTFS}/etc/init/tty.conf"
 fi
 
+# Disable systemd's mount-namespace sandboxing and mask mount units that fail under
+# the host's lxc-container-default-cgns AppArmor profile
+if [ "${DOWNLOAD_DIST}" = "ubuntu" ] || [ "${DOWNLOAD_DIST}" = "debian" ]; then
+  mkdir -p "${LXC_ROOTFS}/etc/systemd/system/service.d"
+  cat > "${LXC_ROOTFS}/etc/systemd/system/service.d/zzz-no-sandbox.conf" <<'EOF'
+[Service]
+ProtectSystem=no
+ProtectHome=no
+PrivateTmp=no
+PrivateDevices=no
+PrivateMounts=no
+ProtectKernelModules=no
+ProtectKernelLogs=no
+ProtectClock=no
+ReadWritePaths=
+ReadOnlyPaths=
+BindReadOnlyPaths=
+EOF
+  for unit in tmp.mount run-lock.mount dev-mqueue.mount sys-kernel-config.mount; do
+    ln -sfn /dev/null "${LXC_ROOTFS}/etc/systemd/system/${unit}"
+  done
+fi
+
 if [ -n "${LXC_MAPPED_UID}" ] && [ "${LXC_MAPPED_UID}" != "-1" ]; then
   chown "${LXC_MAPPED_UID}" "${LXC_PATH}/config" "${LXC_PATH}/fstab" >/dev/null 2>&1 || :
 fi
